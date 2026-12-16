@@ -38,7 +38,7 @@ html = html
   .replace(/<link rel="preconnect"[^>]*>\n/, '')
   .replace(/<link rel="stylesheet" href="https:\/\/fonts.googleapis.com[^>]*>/, '<link rel="stylesheet" href="fonts/fonts.css">')
   .replace('<!--PWA-->', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="icon-192.png">')
-  .replace('<!--SW-->', "<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.Capacitor) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>");
+  .replace('<!--SW-->', "<script>if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.Capacitor) addEventListener('load', () => { const had = !!navigator.serviceWorker.controller; let done = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done) { done = true; location.reload(); } }); navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}); });</script>");
 fs.writeFileSync(path.join(dist, 'index.html'), html);
 for (const f of fs.readdirSync(r('public'))) if (f !== 'sw.js') fs.copyFileSync(r('public/' + f), path.join(dist, f));
 
