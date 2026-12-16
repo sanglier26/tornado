@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tornado</title>
+<meta name="claude:search" content="Tornado is a sun and moon logic puzzle game. Fill a 6 by 6 (or 8 by 8) grid so every row and column has equal suns and moons, no three alike sit in a row, and the equals and cross signs between tiles hold. Each puzzle is randomly generated with one solution, in easy, medium and hard. A binary puzzle, also known as Takuzu or Binairo with clues.">
+<meta name="theme-color" content="#7cc8f8">
+<!--PWA-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#7cc8f8,#1b1540);--bg2:light-dark(#a9dcfb,#261d56);
+  --ink:light-dark(#14213d,#f2eefe);--soft:light-dark(#3c4d70,#b9b0e0);
+  --panel:light-dark(#ffffff,#2b2260);--cell:light-dark(#fffaf0,#352b72);--given:light-dark(#ffe7b0,#4a3c94);
+  --line:light-dark(#d8e6f2,#41368a);--sun1:#ffd23f;--sun2:#ff8c1a;--moon:light-dark(#4b3cc9,#c7bfff);
+  --bad:#ff3d68;--accent:light-dark(#ff6b35,#ffb547);--btn:light-dark(#14213d,#f2eefe);--btnink:light-dark(#fff,#1b1540)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;
+  background-image:radial-gradient(circle at 92% 6%,var(--bg2) 0 120px,transparent 121px),radial-gradient(circle at 4% 96%,var(--bg2) 0 160px,transparent 161px);background-attachment:fixed}
+button{font:inherit;color:inherit}
+main{max-width:620px;margin:0 auto;padding:16px 16px 40px;display:grid;gap:14px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font:700 40px/1.05 Fredoka,Nunito,sans-serif;margin:0;display:flex;align-items:center;gap:8px;flex:1 0 auto}
+h1 svg{flex:none}
+h1 svg{width:42px;height:42px}
+.stat{display:flex;gap:8px;align-items:center;font-weight:800;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.pill{background:var(--panel);border-radius:999px;padding:6px 14px;font-variant-numeric:tabular-nums;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+#pid{color:var(--soft);font-weight:700;font-size:14px}
+.opts{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.seg{display:flex;background:var(--panel);border-radius:999px;padding:4px;gap:2px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.seg button{border:0;background:none;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer;font-weight:800;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+#wrap{position:relative;width:min(100%,calc(100svh - 250px));min-width:280px;margin:0 auto}
+#board{position:relative;display:grid;background:var(--panel);border-radius:22px;padding:8px;box-shadow:0 6px 0 rgba(20,33,61,.18);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#grid{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.cell{aspect-ratio:1;border:0;padding:3px;background:none;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+.tile{display:grid;place-items:center;width:100%;height:100%;border-radius:12%;background:var(--cell);box-shadow:inset 0 0 0 2px var(--line);transition:background .15s}
+.cell.given .tile{background:var(--given);box-shadow:none}
+.cell.given{cursor:default}
+.cell:focus-visible .tile{box-shadow:inset 0 0 0 3px var(--accent)}
+.tile svg{width:72%;height:72%;transition:transform .14s ease-out}
+.cell.pop .tile svg{animation:pop .22s ease-out}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.1)}100%{transform:scale(1)}}
+.cell.bad .tile{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--bad) 22%,var(--cell)) 0 6px,var(--cell) 6px 12px);box-shadow:inset 0 0 0 2px var(--bad)}
+.cell.given.bad .tile{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--bad) 22%,var(--given)) 0 6px,var(--given) 6px 12px)}
+.cell.why .tile{box-shadow:inset 0 0 0 3px var(--accent);outline:2px dashed var(--accent);outline-offset:-7px}
+.cell.hint .tile{animation:glow 1.2s ease-in-out 2}
+@keyframes glow{50%{box-shadow:inset 0 0 0 4px var(--accent)}}
+.clue{position:absolute;width:clamp(16px,5.4%,26px);aspect-ratio:1;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;
+  background:var(--panel);color:var(--ink);font:800 clamp(11px,3.4cqi,17px)/1 Nunito,sans-serif;pointer-events:none;box-shadow:0 0 0 2px var(--line);z-index:2}
+#grid{container-type:inline-size}
+.clue.bad{background:var(--bad);color:#fff;box-shadow:none}
+.sun-c{fill:url(#sg)}.sun-r{stroke:var(--sun2)}.moon{fill:var(--moon)}
+.tools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.tools button{display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:10px 18px;min-height:44px;background:var(--panel);font-weight:800;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.tools button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.12)}
+.tools button:disabled{opacity:.45;cursor:default}
+.tools .main{background:var(--btn);color:var(--btnink)}
+#msg{min-height:24px;max-width:520px;margin:0 auto;text-align:center;font-weight:800;color:var(--ink);text-wrap:balance}
+details{background:var(--panel);border-radius:18px;padding:12px 18px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+summary{font:600 19px Fredoka,Nunito,sans-serif;cursor:pointer;min-height:32px}
+details ul{padding-left:20px;margin:8px 0}
+.ico{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em}
+kbd{font:700 13px Nunito,sans-serif;background:var(--cell);border-radius:6px;padding:1px 6px;box-shadow:inset 0 0 0 1px var(--line)}
+#win{position:fixed;inset:0;display:none;place-items:center;background:rgba(20,15,50,.45);padding:16px;z-index:10}
+#win.on{display:grid}
+#win .card{background:var(--panel);border-radius:26px;padding:26px 28px;text-align:center;max-width:340px;width:100%;box-shadow:0 10px 0 rgba(0,0,0,.2);animation:pop .3s ease-out}
+#win h2{font:700 34px/1.1 Fredoka,Nunito,sans-serif;margin:6px 0}
+#win p{margin:4px 0 18px;color:var(--soft);font-weight:700}
+#win .big{font:700 46px/1 Fredoka,Nunito,sans-serif;color:var(--accent);font-variant-numeric:tabular-nums}
+#win svg.badge{width:84px;height:84px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:480px){h1{font-size:32px}.seg button{padding:8px 10px}.tools{gap:8px}.tools button{padding:10px 13px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="sg" cx="40%" cy="38%" r="65%"><stop offset="0" stop-color="#ffe680"/><stop offset=".6" stop-color="#ffc93a"/><stop offset="1" stop-color="#ff8c1a"/></radialGradient>
+    <symbol id="sun" viewBox="0 0 64 64">
+      <g class="sun-r" stroke-width="5" stroke-linecap="round">
+        <path d="M32 3v8M32 53v8M3 32h8M53 32h8M11.5 11.5l5.7 5.7M46.8 46.8l5.7 5.7M11.5 52.5l5.7-5.7M46.8 17.2l5.7-5.7"/>
+      </g>
+      <circle class="sun-c" cx="32" cy="32" r="15"/>
+    </symbol>
+    <symbol id="moon" viewBox="0 0 64 64">
+      <path class="moon" d="M40 7A26 26 0 1 0 57 45A21 21 0 0 1 40 7Z"/>
+      <circle cx="26" cy="30" r="3" fill="rgba(255,255,255,.25)"/><circle cx="30" cy="46" r="2.2" fill="rgba(255,255,255,.2)"/>
+    </symbol>
+  </defs>
+</svg>
+<main>
+  <header>
+    <h1><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#sun"/></svg>Tornado</h1>
+    <div class="stat"><span id="pid"></span><span class="pill" id="time">0:00</span><div class="seg" id="lang" role="group" aria-label="Language / Język"><button data-l="pl">PL</button><button data-l="en">EN</button></div></div>
+  </header>
+  <div class="opts">
+    <div class="seg" id="diff" role="group"></div>
+    <div class="seg" id="size" role="group"></div>
+  </div>
+  <div id="wrap"><div id="board"><div id="grid" role="grid"></div></div></div>
+  <div id="msg" role="status" aria-live="polite"></div>
+  <div class="tools">
+    <button id="undo"></button>
+    <button id="hint"></button>
+    <button id="clear"></button>
+    <button id="new" class="main"></button>
+  </div>
+  <details id="rules">
+    <summary id="rulesT"></summary>
+    <div id="rulesB"></div>
+  </details>
+</main>
+<div id="win" role="dialog" aria-modal="true" aria-labelledby="wint">
+  <div class="card">
+    <svg class="badge" viewBox="0 0 64 64" aria-hidden="true"><use href="#sun"/></svg>
+    <h2 id="wint"></h2>
+    <div class="big" id="wtime">0:00</div>
+    <p id="wbest"></p>
+    <div class="tools"><button id="again" class="main"></button></div>
+  </div>
+</div>
+<script>
+/*ENGINE*/
+</script>
+<script>
+{
+const E = Engine, $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('tornado:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('tornado:' + k, JSON.stringify(v)); } catch {} },
+};
+let S; // game state
+let settings = store.get('settings', { n: 6, diff: 'medium' });
+if (!E.CONFIG.sizes.includes(settings.n) || !E.CONFIG.difficulties[settings.diff]) settings = { n: 6, diff: 'medium' };
+let focusIdx = 0, timer;
+
+const icon = v => v === E.SUN ? '<svg viewBox="0 0 64 64"><use href="#sun"/></svg>' : v === E.MOON ? '<svg viewBox="0 0 64 64"><use href="#moon"/></svg>' : '';
+const fmt = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const SUNI = '<svg class="ico"><use href="#sun"/></svg>', MOONI = '<svg class="ico"><use href="#moon"/></svg>';
+const T = {
+  en: {
+    diff: { easy: 'Easy', medium: 'Medium', hard: 'Hard' }, diffL: 'Difficulty', sizeL: 'Board size', boardL: 'Puzzle board', timeL: 'Time',
+    undo: 'Undo', hint: 'Hint', clear: 'Clear', new: 'New puzzle', again: 'Next puzzle', solved: 'Solved!',
+    tUndo: 'Undo (Ctrl+Z)', tHint: 'Hint (H)', tClear: 'Clear board', tNew: 'New puzzle (N)',
+    v: ['empty', 'sun', 'moon'], cell: (r, c, v, g, b) => `Row ${r}, column ${c}, ${v}${g ? ', given' : ''}${b ? ', breaks a rule' : ''}`,
+    wrong: "This tile doesn't fit the answer. Change it, then ask again.",
+    withHints: k => `Solved with ${k} hint${k > 1 ? 's' : ''}.`, record: 'New best time!', best: t => `Best: ${t}`,
+    rulesT: 'How to play',
+    rulesB: `<ul>
+      <li>Fill every tile with a ${SUNI} sun or a ${MOONI} moon.</li>
+      <li>Each row and each column holds the same number of suns and moons.</li>
+      <li>No more than two of the same kind may sit next to each other, across or down.</li>
+      <li>Tiles joined by <b>=</b> are the same. Tiles joined by <b>×</b> are opposite.</li>
+      <li>Shaded tiles are given and can't be changed. Every puzzle has exactly one answer, and you never need to guess.</li>
+      <li>Stuck? <b>Hint</b> fills one tile and explains which rule decides it, outlining the tiles that rule depends on.</li>
+    </ul>
+    <p><b>Click or tap</b> a tile to cycle: sun, moon, empty. <b>Right click</b> places a moon straight away. <b>Keys:</b> arrows move, <kbd>S</kbd> sun, <kbd>M</kbd> moon, <kbd>Space</kbd> cycle, <kbd>Backspace</kbd> clear, <kbd>H</kbd> hint, <kbd>N</kbd> new.</p>`,
+  },
+  pl: {
+    diff: { easy: 'Łatwy', medium: 'Średni', hard: 'Trudny' }, diffL: 'Poziom trudności', sizeL: 'Rozmiar planszy', boardL: 'Plansza', timeL: 'Czas',
+    undo: 'Cofnij', hint: 'Podpowiedź', clear: 'Wyczyść', new: 'Nowa plansza', again: 'Następna plansza', solved: 'Rozwiązane!',
+    tUndo: 'Cofnij (Ctrl+Z)', tHint: 'Podpowiedź (H)', tClear: 'Wyczyść planszę', tNew: 'Nowa plansza (N)',
+    v: ['puste', 'słońce', 'księżyc'], cell: (r, c, v, g, b) => `Wiersz ${r}, kolumna ${c}, ${v}${g ? ', dane' : ''}${b ? ', łamie zasadę' : ''}`,
+    wrong: 'To pole nie pasuje do rozwiązania. Zmień je i poproś o podpowiedź jeszcze raz.',
+    withHints: k => `Rozwiązane z ${k} ${k === 1 ? 'podpowiedzią' : 'podpowiedziami'}.`, record: 'Nowy rekord!', best: t => `Rekord: ${t}`,
+    rulesT: 'Jak grać',
+    rulesB: `<ul>
+      <li>Wypełnij każde pole ${SUNI} słońcem albo ${MOONI} księżycem.</li>
+      <li>W każdym wierszu i każdej kolumnie jest tyle samo słońc co księżyców.</li>
+      <li>Obok siebie (w poziomie lub w pionie) mogą stać najwyżej dwa takie same symbole.</li>
+      <li>Pola połączone znakiem <b>=</b> są takie same. Pola połączone znakiem <b>×</b> są różne.</li>
+      <li>Zacienione pola są dane i nie można ich zmienić. Każda plansza ma dokładnie jedno rozwiązanie i nigdy nie trzeba zgadywać.</li>
+      <li>Utknąłeś? <b>Podpowiedź</b> wypełnia jedno pole i wyjaśnia, która zasada o nim decyduje, zaznaczając pola, od których to zależy.</li>
+    </ul>
+    <p><b>Kliknij lub dotknij</b> pole, by zmieniać po kolei: słońce, księżyc, puste. <b>Prawy przycisk</b> od razu stawia księżyc. <b>Klawisze:</b> strzałki – ruch, <kbd>S</kbd> słońce, <kbd>M</kbd> księżyc, <kbd>Spacja</kbd> zmiana, <kbd>Backspace</kbd> czyść, <kbd>H</kbd> podpowiedź, <kbd>N</kbd> nowa.</p>`,
+  },
+};
+let lang = store.get('lang', null) || ((navigator.language || '').toLowerCase().startsWith('pl') ? 'pl' : 'en');
+if (!T[lang]) lang = 'en';
+const t = () => T[lang];
+const label = v => t().v[v];
+function applyLang() {
+  const L = t();
+  document.documentElement.lang = lang;
+  for (const k of ['undo', 'hint', 'clear', 'new', 'again']) $(k).textContent = L[k];
+  $('undo').title = L.tUndo; $('hint').title = L.tHint; $('clear').title = L.tClear; $('new').title = L.tNew;
+  $('wint').textContent = L.solved; $('rulesT').textContent = L.rulesT; $('rulesB').innerHTML = L.rulesB;
+  $('diff').setAttribute('aria-label', L.diffL); $('size').setAttribute('aria-label', L.sizeL);
+  $('grid').setAttribute('aria-label', L.boardL); $('time').setAttribute('aria-label', L.timeL);
+  document.querySelectorAll('#lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === lang));
+  buildOpts();
+  if (S) { $('pid').textContent = `${L.diff[S.p.diff]} #${S.p.seed % 100000}`; refresh(); }
+}
+$('lang').onclick = e => { const l = e.target.closest('button')?.dataset.l; if (l && l !== lang) { lang = l; store.set('lang', l); say(''); applyLang(); } };
+
+function newGame(seed) {
+  const p = E.generate(settings.n, settings.diff, seed ?? Math.floor(Math.random() * 1e9));
+  const grid = Array(p.n * p.n).fill(0);
+  p.givens.forEach(i => (grid[i] = p.solution[i]));
+  S = { p, grid, hist: [], elapsed: 0, done: false, hints: 0 };
+  focusIdx = 0;
+  $('win').classList.remove('on');
+  render(); save(); say('');
+}
+function save() { store.set('game', S); store.set('settings', settings); }
+
+function buildOpts() {
+  $('diff').innerHTML = Object.entries(E.CONFIG.difficulties).map(([k, d]) => `<button data-k="${k}" aria-pressed="${k === settings.diff}">${t().diff[k] || d.label}</button>`).join('');
+  $('size').innerHTML = E.CONFIG.sizes.map(n => `<button data-n="${n}" aria-pressed="${n === settings.n}">${n}×${n}</button>`).join('');
+}
+$('diff').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k && k !== settings.diff) { settings.diff = k; buildOpts(); newGame(); } };
+$('size').onclick = e => { const n = +e.target.closest('button')?.dataset.n; if (n && n !== settings.n) { settings.n = n; buildOpts(); newGame(); } };
+
+function render() {
+  const { n, givens, clues } = S.p, given = new Set(givens), grid = $('grid');
+  grid.style.setProperty('--n', n);
+  grid.innerHTML = S.grid.map((v, i) => `<button class="cell${given.has(i) ? ' given' : ''}" data-i="${i}" role="gridcell" tabindex="${i === focusIdx ? 0 : -1}"><span class="tile">${icon(v)}</span></button>`).join('')
+    + clues.map((k, ki) => {
+      const r = Math.floor(k.a / n), c = k.a % n, horiz = k.b === k.a + 1;
+      const x = ((horiz ? c + 1 : c + .5) / n) * 100, y = ((horiz ? r + .5 : r + 1) / n) * 100;
+      return `<span class="clue" data-k="${ki}" style="left:${x}%;top:${y}%" aria-hidden="true">${k.same ? '=' : '×'}</span>`;
+    }).join('');
+  $('pid').textContent = `${t().diff[S.p.diff]} #${S.p.seed % 100000}`;
+  refresh();
+}
+function refresh() {
+  const { n, clues, givens } = S.p, res = E.check(n, S.grid, clues), given = new Set(givens);
+  document.querySelectorAll('#grid .cell').forEach(el => {
+    const i = +el.dataset.i;
+    el.classList.toggle('bad', res.bad.has(i));
+    el.setAttribute('aria-label', t().cell(Math.floor(i / n) + 1, i % n + 1, label(S.grid[i]), given.has(i), res.bad.has(i)));
+  });
+  document.querySelectorAll('#grid .clue').forEach(el => el.classList.toggle('bad', res.badClues.has(+el.dataset.k)));
+  $('undo').disabled = !S.hist.length || S.done;
+  $('time').textContent = fmt(S.elapsed);
+  if (res.solved && !S.done) win();
+}
+function setCell(i, v, batch) {
+  if (S.done || S.p.givens.includes(i) || S.grid[i] === v) return;
+  if (!batch) S.hist.push([[i, S.grid[i]]]);
+  S.grid[i] = v;
+  const el = $('grid').children[i];
+  el.querySelector('.tile').innerHTML = icon(v);
+  el.classList.remove('pop', 'hint'); void el.offsetWidth; if (v) el.classList.add('pop');
+  say(''); refresh(); save();
+}
+function say(t) { $('msg').textContent = t; if (!t) why([]); }
+function why(cells) { document.querySelectorAll('#grid .why').forEach(el => el.classList.remove('why')); cells.forEach(i => $('grid').children[i].classList.add('why')); }
+
+// input: mouse left = sun, right = moon; touch/pen tap cycles
+const grid = $('grid');
+grid.addEventListener('contextmenu', e => e.preventDefault());
+grid.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.cell'); if (!el) return;
+  const i = +el.dataset.i, v = S.grid[i];
+  focus(i, false);
+  if (e.pointerType === 'mouse') {
+    if (e.button === 0) setCell(i, (v + 1) % 3);
+    else if (e.button === 2) setCell(i, v === E.MOON ? 0 : E.MOON);
+  } else setCell(i, (v + 1) % 3);
+  e.preventDefault();
+});
+grid.addEventListener('keydown', e => {
+  const el = e.target.closest('.cell'); if (!el) return;
+  const n = S.p.n, i = +el.dataset.i, r = Math.floor(i / n), c = i % n, k = e.key.toLowerCase();
+  const mv = { arrowup: [-1, 0], arrowdown: [1, 0], arrowleft: [0, -1], arrowright: [0, 1] }[k];
+  if (mv) { focus(((r + mv[0] + n) % n) * n + (c + mv[1] + n) % n); }
+  else if (k === 's' || k === '1') setCell(i, E.SUN);
+  else if (k === 'm' || k === '2') setCell(i, E.MOON);
+  else if (k === ' ' || k === 'enter') setCell(i, (S.grid[i] + 1) % 3);
+  else if (k === 'backspace' || k === 'delete' || k === '0') setCell(i, 0);
+  else return;
+  e.preventDefault();
+});
+function focus(i, move = true) {
+  const cells = $('grid').children;
+  cells[focusIdx]?.setAttribute('tabindex', -1);
+  focusIdx = i; cells[i].setAttribute('tabindex', 0);
+  if (move) cells[i].focus();
+}
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { undo(); e.preventDefault(); }
+  else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key.toLowerCase() === 'h') hint();
+    else if (e.key.toLowerCase() === 'n') newGame();
+  }
+});
+
+function undo() {
+  const step = S.hist.pop(); if (!step || S.done) return;
+  for (const [i, v] of step.reverse()) { S.grid[i] = v; $('grid').children[i].querySelector('.tile').innerHTML = icon(v); }
+  say(''); refresh(); save();
+}
+function hint() {
+  if (S.done) return;
+  const { n, clues, solution, givens } = S.p;
+  const wrong = S.grid.findIndex((v, i) => v && v !== solution[i]);
+  let i, text;
+  if (wrong >= 0) { i = wrong; text = t().wrong; why([]); }
+  else {
+    const h = E.explainedHint(n, S.grid, clues, solution, lang);
+    if (!h) return;
+    i = h.i;
+    S.hist.push([[i, S.grid[i]]]);
+    S.grid[i] = h.v;
+    $('grid').children[i].querySelector('.tile').innerHTML = icon(h.v);
+    text = h.text;
+    why(h.from);
+  }
+  S.hints++;
+  const el = $('grid').children[i];
+  el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint');
+  focus(i, false); say(text); refresh(); save();
+}
+$('undo').onclick = undo;
+$('hint').onclick = hint;
+$('clear').onclick = () => {
+  if (S.done) return;
+  const g = new Set(S.p.givens), step = [];
+  S.grid.forEach((v, i) => { if (v && !g.has(i)) { step.push([i, v]); S.grid[i] = 0; } });
+  if (step.length) S.hist.push(step);
+  render(); save(); say('');
+};
+$('new').onclick = () => newGame();
+$('again').onclick = () => newGame();
+
+function win() {
+  S.done = true;
+  const key = `best:${S.p.n}:${S.p.diff}`, best = store.get(key, null), secs = Math.floor(S.elapsed);
+  const record = best === null || secs < best;
+  if (record && !S.hints) store.set(key, secs);
+  $('wtime').textContent = fmt(secs);
+  $('wbest').textContent = S.hints ? t().withHints(S.hints) : record ? t().record : t().best(fmt(best));
+  $('undo').disabled = true;
+  save();
+  setTimeout(() => { $('win').classList.add('on'); $('again').focus(); }, 350);
+}
+
+// timer: counts only while the page is visible and the puzzle is open
+let last = performance.now();
+timer = setInterval(() => {
+  const now = performance.now();
+  if (!document.hidden && !S.done) { S.elapsed += (now - last) / 1000; $('time').textContent = fmt(S.elapsed); if (Math.floor(S.elapsed) % 5 === 0) save(); }
+  last = now;
+}, 500);
+
+applyLang();
+const saved = store.get('game', null);
+if (saved && !saved.done && saved.p && saved.p.solution && saved.grid?.length === saved.p.n * saved.p.n) { S = saved; render(); }
+else newGame();
+}
+</script>
+<!--SW-->
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.sanglier26.tornado",
+  "appName": "Tornado",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#7cc8f8" }
+}
